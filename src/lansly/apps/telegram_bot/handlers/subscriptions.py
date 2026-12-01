@@ -30,6 +30,7 @@ from lansly.apps.telegram_bot.messages import (
     try_again_later_message,
 )
 from lansly.apps.telegram_bot.states import PaymentState
+from lansly.common.dto import CurrentUser
 from lansly.subscriptions.exceptions import (
     ActiveSubscriptionExistsError,
     PaymentAlreadyPaidError,
@@ -56,10 +57,15 @@ router.callback_query.filter(
 async def pro_subscription_info(
     call: types.CallbackQuery,
     service: FromDishka[SubscriptionPaymentService],
+    current_user: FromDishka[CurrentUser],
 ):
     try:
         plan = await service.get_plan_for_user()
-        text = pro_subscription_info_message(plan.price, plan.duration_days)
+        text = pro_subscription_info_message(
+            plan.price,
+            plan.duration_days,
+            current_user,
+        )
         keyboard = build_subscription_plan_kbd(plan.price)
     except ActiveSubscriptionExistsError:
         text = subscription_exists_message()

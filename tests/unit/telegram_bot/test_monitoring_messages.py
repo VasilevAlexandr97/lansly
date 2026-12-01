@@ -1,7 +1,15 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
 import pytest
 
 from lansly.apps.telegram_bot import messages as m
+from lansly.common.dto import CurrentUser
 from lansly.preferences.dto import SourceCategoryFollowCountDTO as Count
+from lansly.subscriptions.consts import TRIAL_DAYS
+
+USER = CurrentUser(id=UUID(int=0))
 
 
 def test_onboarding_welcome():
@@ -46,7 +54,7 @@ def test_onboarding_complete():
 def test_menu_source_counts():
     # Проверяет отображение отдельных счётчиков подписок Kwork и FL.ru в
     # главном меню.
-    text = m.menu_message([Count("kwork", 3), Count("fl", 2)])
+    text = m.menu_message([Count("kwork", 3), Count("fl", 2)], USER)
     assert "KWORK - 3" in text
     assert "FL - 2" in text
 
@@ -55,13 +63,13 @@ def test_menu_source_counts():
 def test_menu_no_follows(counts):
     # Проверяет предложение выбрать категории при пустом списке счётчиков или
     # нулевых подписках на обеих площадках.
-    assert "Выберите категории" in m.menu_message(counts)
+    assert "Выберите категории" in m.menu_message(counts, USER)
 
 
 def test_menu_one_active_source():
     # Проверяет показ счётчика активной площадки и пометки «не настроено» у
     # площадки без подписок.
-    text = m.menu_message([Count("kwork", 1), Count("fl", 0)])
+    text = m.menu_message([Count("kwork", 1), Count("fl", 0)], USER)
     assert "KWORK - 1" in text
     assert "FL - не настроено" in text
 
@@ -103,3 +111,43 @@ def test_expired_setup_message():
     text = m.monitoring_setup_expired_message()
     assert text
     assert "устар" in text.lower() or "истек" in text.lower()
+
+
+def test_pro_offer_with_active_trial():
+    user = CurrentUser(
+        id=USER.id,
+        trial_started_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+
+    text = m.pro_subscription_info_message(Decimal(349), 30, user)
+    title, trial, monitoring, *_ = text.split("\n\n")
+
+    assert title == "👑 <b>Lansly PRO</b>"
+    assert trial.startswith("🎁 Пробный период до <b>")
+    assert "оставшееся время добавится к подписке" in trial
+    assert monitoring.startswith("🔔")
+    assert text.count("🎁") == 1
+
+
+def test_pro_offer_with_expired_trial():
+    user = CurrentUser(
+        id=USER.id,
+        trial_started_at=datetime.now(UTC) - timedelta(days=TRIAL_DAYS + 1),
+    )
+
+    text = m.pro_subscription_info_message(Decimal(349), 30, user)
+    _, trial, monitoring, *_ = text.split("\n\n")
+
+    assert trial.startswith("⌛ <b>Пробный период завершён</b>")
+    assert monitoring.startswith("🔔")
+    assert "дней бесплатно" not in text
+    assert "оставшееся время добавится" not in text
+
+
+def test_pro_offer_without_trial():
+    text = m.pro_subscription_info_message(Decimal(349), 30, USER)
+    title, monitoring, *_ = text.split("\n\n")
+
+    assert title == "👑 <b>Lansly PRO</b>"
+    assert monitoring.startswith("🔔")
+    assert "Пробный период" not in text

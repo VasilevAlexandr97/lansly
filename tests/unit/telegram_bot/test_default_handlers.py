@@ -20,6 +20,7 @@ from lansly.apps.telegram_bot.messages import (
 )
 from lansly.apps.telegram_bot.states import OnboardingState
 from lansly.auth.telegram_auth import TelegramAuthResultDTO
+from lansly.common.dto import CurrentUser
 from lansly.preferences.dto import SourceCategoryFollowCountDTO
 from lansly.projects.consts import Marketplace
 
@@ -65,7 +66,12 @@ async def test_start_handler_existing_user(
 
     sent = bot_client.bot.sent_methods[0]
     assert isinstance(sent, SendMessage)
-    assert sent.text == menu_message(fake_follow_service.follow_counts)
+    user = CurrentUser(
+        id=fake_auth.result.user_id,
+        is_pro=is_pro,
+        is_admin=is_admin,
+    )
+    assert sent.text == menu_message(fake_follow_service.follow_counts, user)
     assert sent.reply_markup == build_main_menu_kbd(
         is_pro=is_pro,
         is_admin=is_admin,
@@ -126,7 +132,8 @@ async def test_start_handler_existing_user_with_follow_counts(
 
     sent = bot_client.bot.sent_methods[0]
     assert isinstance(sent, SendMessage)
-    assert sent.text == menu_message(follow_counts)
+    user = CurrentUser(id=fake_auth.result.user_id)
+    assert sent.text == menu_message(follow_counts, user)
     assert fake_follow_service.follow_counts_calls == 1
 
 

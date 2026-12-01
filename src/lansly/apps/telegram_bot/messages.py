@@ -1,9 +1,11 @@
 import html
 import re
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
+from lansly.common.dto import CurrentUser
 from lansly.preferences.consts import MAX_LENGTH_FREELANCER_PROFILE
 from lansly.preferences.dto import SourceCategoryFollowCountDTO
 from lansly.preferences.models import UserPriceFilter
@@ -29,6 +31,25 @@ def make_hashtag(title: str) -> str:
     hashtag = re.sub(r"_+", "_", hashtag)
     hashtag = hashtag.strip("_")
     return f"#{hashtag}"
+
+
+def trial_period_message(user: CurrentUser, *, active_note: str = "") -> str:
+    if user.is_pro or user.is_admin or user.trial_started_at is None:
+        return ""
+    now = datetime.now(UTC)
+    started_at = user.trial_started_at
+    if now < started_at:
+        return ""
+    ends_at = started_at + timedelta(days=TRIAL_DAYS)
+    if now >= ends_at:
+        return (
+            "⌛ <b>Пробный период завершён</b>\n"
+            "Подключите PRO, чтобы получать уведомления. "
+            "Категории и фильтры сохранены."
+        )
+    ends_at_msk = ends_at.astimezone(ZoneInfo("Europe/Moscow"))
+    text = f"🎁 Пробный период до <b>{ends_at_msk:%d.%m.%Y %H:%M} МСК</b>"
+    return f"{text}\n{active_note}" if active_note else text
 
 
 def kwork_project_message(project: Project, links: ProjectLinks) -> str:
@@ -130,7 +151,10 @@ def onboarding_complete_message(
     )
 
 
-def menu_message(follow_counts: list[SourceCategoryFollowCountDTO]) -> str:
+def menu_message(
+    follow_counts: list[SourceCategoryFollowCountDTO],
+    user: CurrentUser,
+) -> str:
     if any(item.followed_count > 0 for item in follow_counts):
         sources = "\n".join(
             f"• {MARKETPLACE_LABELS[item.source]} - "
@@ -146,13 +170,16 @@ def menu_message(follow_counts: list[SourceCategoryFollowCountDTO]) -> str:
         monitoring_text = (
             "📂 Выберите категории, чтобы получать новые проекты."
         )
-    return (
-        "🏠 <b>Главное меню Lansly</b>\n\n"
-        "⚡ <b>Lansly</b> отслеживает новые проекты "
-        "на kwork.ru и fl.ru с учётом ваших настроек.\n\n"
-        f"{monitoring_text}\n\n"
-        "⚙️ Используйте меню ниже для управления настройками"
+    blocks = (
+        "🏠 <b>Главное меню Lansly</b>",
+        trial_period_message(user),
+        (
+            "⚡ <b>Lansly</b> отслеживает новые проекты "
+            "на kwork.ru и fl.ru с учётом ваших настроек."
+        ),
+        monitoring_text,
     )
+    return "\n\n".join(filter(None, blocks))
 
 
 def category_settings_select_marketplace_message() -> str:
@@ -364,25 +391,37 @@ def generation_limit_exceeded_message(limit: int, is_pro: bool) -> str:
     )
 
 
-def pro_subscription_info_message(price: Decimal, duration_days: int) -> str:
-    return (
-        "👑 <b>Lansly PRO</b>\n\n"
-        "🔔 <b>Новые заказы прямо в Telegram.</b> Выбери категории "
-        "на Kwork и FL.ru, настрой фильтры — бот пришлёт подходящие "
-        "проекты.\n\n"
-        f"🤖 <b>{MAX_PRO_GENERATIONS} генераций откликов "
-        "на оплаченный период.</b> Нашёл интересный заказ? "
-        "ИИ поможет набросать текст отклика.\n\n"
-        f"🎁 <b>Первые {TRIAL_DAYS} дней бесплатно и без карты.</b> "
-        "После триала уведомления встанут на паузу, а категории "
-        "и фильтры сохранятся. Если подключишь PRO раньше, "
-        "он заработает сразу, а оставшиеся дни триала добавятся "
-        "к подписке.\n\n"
-        f"💳 <b>{price:.0f} ₽ за {duration_days} дней.</b> "
-        "Подписка продлевается автоматически. Отключить продление "
-        "можно в разделе «Управление подпиской». "
-        "Доступ сохранится до конца оплаченного периода."
+def pro_subscription_info_message(
+    price: Decimal,
+    duration_days: int,
+    user: CurrentUser,
+) -> str:
+    blocks = (
+        "👑 <b>Lansly PRO</b>",
+        trial_period_message(
+            user,
+            active_note=(
+                "При подключении PRO оставшееся время добавится к подписке."
+            ),
+        ),
+        (
+            "🔔 <b>Новые заказы прямо в Telegram.</b> Выбери категории "
+            "на Kwork и FL.ru, настрой фильтры — бот пришлёт подходящие "
+            "проекты."
+        ),
+        (
+            f"🤖 <b>{MAX_PRO_GENERATIONS} генераций откликов "
+            "на оплаченный период.</b> Нашёл интересный заказ? "
+            "ИИ поможет набросать текст отклика."
+        ),
+        (
+            f"💳 <b>{price:.0f} ₽ за {duration_days} дней.</b> "
+            "Подписка продлевается автоматически. Отключить продление "
+            "можно в разделе «Управление подпиской». "
+            "Доступ сохранится до конца оплаченного периода."
+        ),
     )
+    return "\n\n".join(filter(None, blocks))
 
 
 def payment_message(
