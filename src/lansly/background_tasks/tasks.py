@@ -100,7 +100,7 @@ async def notify_subscription_activated(
     await service.notify_activated(user_id)
 
 
-@broker.task(schedule=[{"cron": "* */4 * * *"}])
+@broker.task(schedule=[{"cron": "* * * * *"}])
 @inject
 async def auto_renew_subscriptions(
     service: FromDishka[SubscriptionRenewalService],

@@ -18,6 +18,7 @@ from lansly.infra.yookassa.client import (
     Currency,
     CustomerData,
     PaymentRequest,
+    PaymentResponse,
     ReceiptData,
     ReceiptItemData,
     Status,
@@ -27,7 +28,7 @@ from lansly.notifications.interfaces import (
     SubscriptionActivatedNotificationQueue,
     SubscriptionRenewalNotificationQueue,
 )
-from lansly.subscriptions.consts import TRIAL_DAYS
+from lansly.subscriptions.consts import MAX_RENEWAL_ATTEMPTS, TRIAL_DAYS
 from lansly.subscriptions.dto import PlanForUserDTO, SubscriptionInfoDTO
 from lansly.subscriptions.exceptions import (
     ActiveSubscriptionExistsError,
@@ -327,6 +328,7 @@ class PaymentVerificationService:
                                 expires_at=expires_at,
                                 created_at=now,
                                 updated_at=now,
+                                next_renewal_at=expires_at,
                                 renewal_attempts=0,
                             )
                             await self.subscription_gateway.add(
@@ -429,7 +431,7 @@ class SubscriptionRenewalService:
             blocking_timeout=0,
         )
 
-    async def _attemp_renewal(self, subscription: Subscription):
+    async def _attempt_renewal(self, subscription: Subscription):
         plan = await self.subscription_plan_gateway.get_by_slug(
             slug=PlanSlug.PRO_MONTHLY,
         )
@@ -461,79 +463,114 @@ class SubscriptionRenewalService:
         logger.debug(f"SUBSCRIPTION RENEWAL: {result}")
         now = datetime.now(UTC)
         if result.status == Status.SUCCEEDED:
-            subscription.finish()
-            new_payment = Payment(
-                id=uuid7(),
-                user_id=subscription.user_id,
-                yookassa_payment_id=result.id,
-                yookassa_payment_method_id=result.payment_method.id,
-                amount=plan.price_rub,
-                status=PaymentStatus.SUCCEEDED,
+            await self._complete_renewal(
+                subscription,
+                plan,
+                result,
                 email=email,
-                link="",
-                paid_at=now,
-                created_at=now,
-                updated_at=now,
-            )
-            expires_at = (now + timedelta(days=plan.duration_days)).replace(
-                hour=23,
-                minute=59,
-                second=59,
-                microsecond=0,
-            )
-            new_subscription = Subscription(
-                id=uuid7(),
-                user_id=subscription.user_id,
-                plan_id=plan.id,
-                payment_id=new_payment.id,
-                started_at=now,
-                expires_at=expires_at,
-                cancelled_at=None,
-                created_at=now,
-                updated_at=now,
-                renewal_attempts=0,
-            )
-            await self.payment_gateway.add(new_payment)
-            await self.subscription_gateway.add(new_subscription)
-            await self.limits_resetter.reset_pro_generations(
-                subscription.user_id,
-            )
-            await self.transaction_manager.commit()
-            await self.notify_queue.enqueue_renewed(
-                user_id=new_subscription.user_id,
-                new_expires_at=new_subscription.expires_at,
+                now=now,
             )
         elif result.status == Status.CANCELED:
-            error = (
-                result.cancellation_details.reason
-                if result.cancellation_details
-                else None
-            )
-            pm_id = result.payment_method.id if result.payment_method else None
-            new_payment = Payment(
-                id=uuid7(),
-                user_id=subscription.user_id,
-                yookassa_payment_id=result.id,
-                yookassa_payment_method_id=pm_id,
-                amount=plan.price_rub,
-                status=PaymentStatus.FAILED,
+            await self._handle_failed_renewal(
+                subscription,
+                plan,
+                result,
                 email=email,
-                link="",
-                paid_at=now,
-                error=error,
-                created_at=now,
-                updated_at=now,
+                now=now,
             )
-            await self.payment_gateway.add(new_payment)
-            subscription.renewal_attempts += 1
-            if subscription.renewal_attempts >= 3:
-                subscription.finish()
-                await self.transaction_manager.commit()
-                await self.notify_queue.enqueue_revoked(subscription.user_id)
-            else:
-                subscription.expires_at = now + timedelta(hours=8)
-                await self.transaction_manager.commit()
-                await self.notify_queue.enqueue_retry(subscription.user_id)
+
+    async def _complete_renewal(
+        self,
+        subscription: Subscription,
+        plan: SubscriptionPlan,
+        result: PaymentResponse,
+        *,
+        email: str,
+        now: datetime,
+    ) -> None:
+        expires_at = now + timedelta(days=plan.duration_days)
+        subscription.finish()
+
+        payment = Payment(
+            id=uuid7(),
+            user_id=subscription.user_id,
+            yookassa_payment_id=result.id,
+            yookassa_payment_method_id=result.payment_method.id,
+            amount=plan.price_rub,
+            status=PaymentStatus.SUCCEEDED,
+            email=email,
+            link="",
+            paid_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        renewed_subscription = Subscription(
+            id=uuid7(),
+            user_id=subscription.user_id,
+            plan_id=plan.id,
+            payment_id=payment.id,
+            started_at=now,
+            expires_at=expires_at,
+            cancelled_at=None,
+            created_at=now,
+            updated_at=now,
+            next_renewal_at=expires_at,
+            renewal_attempts=0,
+        )
+        await self.payment_gateway.add(payment)
+        await self.subscription_gateway.add(renewed_subscription)
+        await self.limits_resetter.reset_pro_generations(subscription.user_id)
+        await self.transaction_manager.commit()
+        await self.notify_queue.enqueue_renewed(
+            user_id=subscription.user_id,
+            new_expires_at=expires_at,
+        )
+
+    async def _handle_failed_renewal(
+        self,
+        subscription: Subscription,
+        plan: SubscriptionPlan,
+        result: PaymentResponse,
+        *,
+        email: str,
+        now: datetime,
+    ) -> None:
+        error = (
+            result.cancellation_details.reason
+            if result.cancellation_details
+            else None
+        )
+        payment_method_id = (
+            result.payment_method.id if result.payment_method else None
+        )
+        payment = Payment(
+            id=uuid7(),
+            user_id=subscription.user_id,
+            yookassa_payment_id=result.id,
+            yookassa_payment_method_id=payment_method_id,
+            amount=plan.price_rub,
+            status=PaymentStatus.FAILED,
+            email=email,
+            link="",
+            paid_at=now,
+            error=error,
+            created_at=now,
+            updated_at=now,
+        )
+        await self.payment_gateway.add(payment)
+
+        subscription.renewal_attempts += 1
+        if subscription.renewal_attempts >= MAX_RENEWAL_ATTEMPTS:
+            subscription.finish()
+            await self.transaction_manager.commit()
+            await self.notify_queue.enqueue_revoked(subscription.user_id)
+            return
+
+        retry_at = now + timedelta(hours=8)
+        subscription.expires_at = retry_at
+        subscription.next_renewal_at = retry_at
+        await self.transaction_manager.commit()
+        await self.notify_queue.enqueue_retry(subscription.user_id)
 
     async def renew_subscriptions(self):
         lock = self._renewal_subscription_lock()
@@ -542,6 +579,6 @@ class SubscriptionRenewalService:
             logger.info(f"DUE FOR RENEWAL SUBSCRIPTIONS: {due}")
             for sub in due:
                 try:
-                    await self._attemp_renewal(sub)
+                    await self._attempt_renewal(sub)
                 except:
                     logger.exception("ATTEMP RENEWAL SKIPPED")

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from lansly.subscriptions.consts import MAX_RENEWAL_ATTEMPTS
 from lansly.subscriptions.models import (
     Payment,
     PaymentStatus,
@@ -77,11 +78,13 @@ class SubscriptionGateway:
         return await self.session.scalar(stmt)
 
     async def find_due_for_renewal(self) -> list[Subscription]:
+        now = datetime.now(UTC)
         stmt = select(Subscription).where(
-            Subscription.expires_at <= datetime.now(UTC) + timedelta(hours=6),
-            Subscription.expires_at > datetime.now(UTC) - timedelta(days=2),
             Subscription.cancelled_at.is_(None),
-            Subscription.renewal_attempts < 3,
+            Subscription.expires_at > now - timedelta(days=2),
+            Subscription.expires_at <= now,
+            Subscription.next_renewal_at <= now,
+            Subscription.renewal_attempts < MAX_RENEWAL_ATTEMPTS,
         )
         return list(await self.session.scalars(stmt))
 
