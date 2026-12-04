@@ -52,6 +52,14 @@ def trial_period_message(user: CurrentUser, *, active_note: str = "") -> str:
     return f"{text}\n{active_note}" if active_note else text
 
 
+def trial_expired_notification_message() -> str:
+    return (
+        "⌛ <b>Пробный период завершён</b>\n\n"
+        "Доступ к уведомлениям о новых заказах приостановлен. "
+        "Категории и фильтры сохранены."
+    )
+
+
 def kwork_project_message(project: Project, links: ProjectLinks) -> str:
     title = html.escape(project.title)
     category_title = html.escape(project.category.title)

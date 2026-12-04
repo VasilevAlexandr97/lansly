@@ -22,6 +22,7 @@ from lansly.apps.web.admin_panel.routers.media import (
 from lansly.apps.web.admin_panel.views.articles import ArticleView
 from lansly.apps.web.admin_panel.views.notifications import (
     ProjectNotificationView,
+    TrialNotificationView,
 )
 from lansly.apps.web.admin_panel.views.overview import OverviewView
 from lansly.apps.web.admin_panel.views.projects import (
@@ -42,7 +43,7 @@ from lansly.main.di import (
     AuthProvider,
     create_container,
 )
-from lansly.notifications.models import ProjectNotification
+from lansly.notifications.models import ProjectNotification, TrialNotification
 from lansly.projects.models import (
     Customer,
     Project,
@@ -80,6 +81,7 @@ def setup_views(admin: Admin) -> None:
     admin.add_view(ProjectProposalView(ProjectProposal))
     admin.add_view(ArticleView(Article))
     admin.add_view(ProjectNotificationView(ProjectNotification))
+    admin.add_view(TrialNotificationView(TrialNotification))
     admin.add_view(SubscriptionPlanView(SubscriptionPlan))
 
 

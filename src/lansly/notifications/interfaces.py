@@ -6,6 +6,7 @@ from uuid import UUID
 from lansly.notifications.models import (
     ChannelNotification,
     ProjectNotification,
+    TrialNotification,
 )
 from lansly.users.models import User
 
@@ -83,4 +84,14 @@ class ChannelNotificationGateway:
         self,
         notifications: list[ChannelNotification],
     ) -> None:
+        raise NotImplementedError
+
+
+class TrialNotificationGateway:
+    @abstractmethod
+    async def find_due(self, now: datetime) -> list[User]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def add(self, notification: TrialNotification) -> None:
         raise NotImplementedError

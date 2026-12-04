@@ -4,6 +4,8 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
+from aiogram.exceptions import TelegramRetryAfter
+
 from lansly.apps.telegram_bot.keyboards import (
     build_channel_project_kbd,
     build_no_active_subscription_kbd,
@@ -14,9 +16,11 @@ from lansly.apps.telegram_bot.messages import (
     flru_project_message,
     generating_proposal_failed_message,
     kwork_project_message,
+    trial_expired_notification_message,
 )
 from lansly.common.interfaces.transaction_manager import TransactionManager
 from lansly.infra.telegram.telegram_notifier import TelegramNotifier
+from lansly.notifications.consts import TrialNotificationKind
 from lansly.notifications.exceptions import (
     ProjectNotificationDeliveryError,
     RecipientUnavailableError,
@@ -24,10 +28,12 @@ from lansly.notifications.exceptions import (
 from lansly.notifications.interfaces import (
     ChannelNotificationGateway,
     ProjectNotificationGateway,
+    TrialNotificationGateway,
 )
 from lansly.notifications.models import (
     ChannelNotification,
     ProjectNotification,
+    TrialNotification,
 )
 from lansly.preferences.gateways import UserStopWordsGateway
 from lansly.preferences.interfaces import UserPriceFilterGateway
@@ -276,6 +282,7 @@ class ProjectProposalNotificationService:
         )
 
 
+# TODO: вынести сообщения в messages
 class SubscriptionNotificationService:
     def __init__(
         self,
@@ -319,3 +326,56 @@ class SubscriptionNotificationService:
             text="❌ PRO доступ отключён за неуплату",
             keyboard=build_no_active_subscription_kbd(),
         )
+
+
+class TrialNotificationService:
+    def __init__(
+        self,
+        trial_gateway: TrialNotificationGateway,
+        telegram_notifier: TelegramNotifier,
+        transaction_manager: TransactionManager,
+    ):
+        self.trial_gateway = trial_gateway
+        self.telegram_notifier = telegram_notifier
+        self.transaction_manager = transaction_manager
+
+    async def notify_due(self) -> None:
+        now = datetime.now(UTC)
+        users = await self.trial_gateway.find_due(now)
+        text = trial_expired_notification_message()
+        keyboard = build_no_active_subscription_kbd()
+
+        for user in users:
+            chat_id = user.telegram_id
+            if chat_id is None:
+                continue
+
+            try:
+                await self.telegram_notifier.send_message(
+                    chat_id=chat_id,
+                    text=text,
+                    keyboard=keyboard,
+                )
+            except RecipientUnavailableError:
+                user.mark_telegram_unavailable()
+                await self.transaction_manager.commit()
+                continue
+            except TelegramRetryAfter as exc:
+                await asyncio.sleep(exc.retry_after)
+                return
+            except Exception:
+                logger.exception(
+                    "Failed to send trial expiry notification to user %s",
+                    user.id,
+                )
+                continue
+
+            sent_at = datetime.now(UTC)
+            notification = TrialNotification(
+                user_id=user.id,
+                kind=TrialNotificationKind.EXPIRED,
+                sent_at=sent_at,
+                created_at=sent_at,
+            )
+            await self.trial_gateway.add(notification)
+            await self.transaction_manager.commit()

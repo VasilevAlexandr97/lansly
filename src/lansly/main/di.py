@@ -79,6 +79,7 @@ from lansly.main.config import Config
 from lansly.notifications.gateways import (
     SAChannelNotificationGateway,
     SAProjectNotificationGateway,
+    SATrialNotificationGateway,
 )
 from lansly.notifications.interfaces import (
     ChannelNotificationGateway,
@@ -87,11 +88,13 @@ from lansly.notifications.interfaces import (
     ProposalGeneratedNotificationQueue,
     SubscriptionActivatedNotificationQueue,
     SubscriptionRenewalNotificationQueue,
+    TrialNotificationGateway,
 )
 from lansly.notifications.services import (
     ProjectNotificationService,
     ProjectProposalNotificationService,
     SubscriptionNotificationService,
+    TrialNotificationService,
 )
 from lansly.preferences.gateways import (
     SAFreelancerProfileGateway,
@@ -586,6 +589,11 @@ class NotificationProvider(Provider):
         scope=Scope.REQUEST,
         provides=ChannelNotificationGateway,
     )
+    trial_notification_gateway = provide(
+        SATrialNotificationGateway,
+        scope=Scope.REQUEST,
+        provides=TrialNotificationGateway,
+    )
 
     @provide(scope=Scope.REQUEST)
     async def get_project_notification_service(  # noqa: PLR0917
@@ -618,6 +626,10 @@ class NotificationProvider(Provider):
     )
     subscription_notification_service = provide(
         SubscriptionNotificationService,
+        scope=Scope.REQUEST,
+    )
+    trial_notification_service = provide(
+        TrialNotificationService,
         scope=Scope.REQUEST,
     )
     # TODO: подумать какой Scope нужен для Queue
