@@ -2,7 +2,7 @@
 
 {% block title %}Бот для Kwork и FL.ru — заказы в Telegram | Lansly{% endblock %}
 
-{% block description %}Lansly — Telegram-бот для фрилансеров: новые заказы с Kwork и FL.ru, фильтры по категориям и бюджету, отклики с помощью ИИ. Начни бесплатно.{% endblock %}
+{% block description %}Lansly — Telegram-бот для фрилансеров: новые заказы с Kwork и FL.ru, фильтры по категориям и бюджету, отклики с помощью ИИ. {{ trial_days }} дней бесплатно, без карты.{% endblock %}
 
 {% block head %}
     <link rel="canonical" href="https://lansly.ru/">
@@ -16,21 +16,13 @@
         "operatingSystem": "Telegram",
         "description": "Telegram-бот для поиска заказов на Kwork и FL.ru: уведомления о новых проектах, фильтры по категориям и бюджету, подготовка откликов с помощью ИИ.",
         "url": "https://lansly.ru/",
-        "offers": [
-            {
-            "@type": "Offer",
-            "name": "Free",
-            "price": "0",
-            "priceCurrency": "RUB"
-            },
-            {
+        "offers": {
             "@type": "Offer",
             "name": "PRO",
-            "price": "349",
+            "price": {{ pro_price_rub | tojson }},
             "priceCurrency": "RUB",
-            "description": "Пробный период 1₽ за 3 дня, далее 349₽ в месяц"
-            }
-        ]
+            "description": "Первые {{ trial_days }} дней мониторинга бесплатно и без карты. PRO за {{ pro_price_rub }} ₽ на {{ pro_duration_days }} дней, {{ pro_generations }} генераций откликов на оплаченный период. Подписка продлевается автоматически."
+        }
         }
     </script>
 {% endblock %}
@@ -46,10 +38,10 @@
                         и присылает подходящие проекты в Telegram. Выбирай заказы по своей специализации и бюджету,
                         а ИИ поможет написать отклик под твой профиль.</p>
                     <div class="hero-cta-row">
-                        <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-primary">Открыть в Telegram - бесплатно</a>
+                        <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-primary">Начать бесплатно в Telegram</a>
                         <a href="#how" class="btn btn-ghost">Как это работает →</a>
                     </div>
-                    <p class="hero-note">Бесплатно: одна категория на выбранной бирже. Без карты для старта.</p>
+                    <p class="hero-note">{{ trial_days }} дней бесплатного мониторинга без карты.</p>
                     <div class="hero-chips">
                         <span class="chip">🔔 Мгновенные уведомления</span>
                         <span class="chip">🤖 Отклик через ИИ</span>
@@ -112,8 +104,7 @@
                             которые проходят твои фильтры, прямо в Telegram.</p>
                     </article>
                 </div>
-                <p class="source-note">На Free доступна одна категория всего на выбранной бирже.
-                    На PRO можно выбрать категории с обеих площадок.</p>
+                <p class="source-note">Выбирай любые категории на обеих биржах уже во время пробного периода.</p>
             </div>
         </section>
 
@@ -260,17 +251,17 @@
             <div class="wrap">
                 <div class="section-head">
                     <span class="eyebrow">Тарифы</span>
-                    <h2>Начни бесплатно, переходи на PRO, когда понадобится больше</h2>
+                    <h2>Попробуй мониторинг бесплатно, продолжи с PRO</h2>
                 </div>
                 <div class="pricing">
                     <div class="plan">
-                        <h3>Free</h3>
-                        <div class="plan-price">0₽</div>
-                        <div class="plan-note">Навсегда, без ограничения по времени</div>
+                        <h3>Пробный период</h3>
+                        <div class="plan-price">{{ trial_days }} дней <span>бесплатно</span></div>
+                        <div class="plan-note">Без карты, с момента регистрации в боте</div>
                         <ul>
-                            <li><span class="check">✓</span> Одна категория на выбранной бирже</li>
-                            <li><span class="check">✓</span> До 5 стоп-слов</li>
-                            <li><span class="check">✓</span> 3 AI-генерации отклика всего</li>
+                            <li><span class="check">✓</span> Все доступные категории Kwork и FL.ru</li>
+                            <li><span class="check">✓</span> Фильтр бюджета и до {{ max_stop_words }} стоп-слов</li>
+                            <li><span class="check">✓</span> {{ free_generations }} бесплатные генерации откликов всего</li>
                             <li><span class="check">✓</span> Мгновенные уведомления</li>
                         </ul>
                         <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-ghost" style="width:100%;">Начать
@@ -278,17 +269,15 @@
                     </div>
                     <div class="plan plan-pro">
                         <h3>PRO</h3>
-                        <div class="plan-price">1₽ <span>/ первые 3 дня</span></div>
-                        <div class="plan-note">Далее 349₽ в месяц, автопродление по карте</div>
+                        <div class="plan-price">{{ pro_price_rub }} ₽ <span>за {{ pro_duration_days }} дней</span></div>
+                        <div class="plan-note">Автопродление по карте можно отключить в боте</div>
                         <ul>
                             <li><span class="check">✓</span> Все доступные категории обеих бирж</li>
-                            <li><span class="check">✓</span> До 100 стоп-слов</li>
-                            <li><span class="check">✓</span> 80 AI-генераций отклика в месяц</li>
+                            <li><span class="check">✓</span> Фильтр бюджета и до {{ max_stop_words }} стоп-слов</li>
+                            <li><span class="check">✓</span> {{ pro_generations }} генераций откликов на оплаченный период</li>
                             <li><span class="check">✓</span> Мгновенные уведомления</li>
-                            <li><span class="check">✓</span> Автопродление подписки</li>
                         </ul>
-                        <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-primary" style="width:100%;">Попробовать
-                            PRO</a>
+                        <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-primary" style="width:100%;">Подключить PRO в Telegram</a>
                     </div>
                 </div>
             </div>
@@ -351,9 +340,21 @@
 
                 <details>
                     <summary>Что доступно бесплатно?</summary>
-                    <p>Одна категория всего на выбранной бирже, до 5 стоп-слов, фильтр бюджета,
-                        уведомления о новых проектах и 3 генерации отклика всего. Это не по одной категории
-                        на каждой площадке. Для старта банковская карта не нужна.</p>
+                    <p>С момента регистрации в боте {{ trial_days }} дней можно получать заказы из любых
+                        категорий Kwork и FL.ru. Карта для старта не нужна. Доступны фильтр бюджета,
+                        до {{ max_stop_words }} стоп-слов и {{ free_generations }} бесплатные генерации откликов всего.</p>
+                </details>
+
+                <details>
+                    <summary>Что будет после пробного периода?</summary>
+                    <p>Без PRO уведомления о заказах встанут на паузу. Бот сохранит выбранные категории
+                        и фильтры. Когда подключишь PRO, рассылка продолжится с твоими настройками.</p>
+                </details>
+
+                <details>
+                    <summary>Можно ли подключить PRO до конца пробного периода?</summary>
+                    <p>Да. PRO заработает сразу после оплаты, а оставшиеся дни пробного периода
+                        добавятся к оплаченным {{ pro_duration_days }} дням.</p>
                 </details>
 
                 <details>
@@ -383,8 +384,8 @@
 
                 <details>
                     <summary>Какие категории можно отслеживать?</summary>
-                    <p>Разработка, дизайн, копирайтинг, маркетинг, SEO, видео и другие. На бесплатном тарифе доступна 1
-                        категория всего на выбранной бирже, на PRO доступны категории обеих площадок.</p>
+                    <p>Разработка, дизайн, копирайтинг, маркетинг, SEO, видео и другие. Выбирай нужные
+                        категории на обеих биржах во время пробного периода и с PRO.</p>
                 </details>
 
                 <details>
@@ -395,9 +396,10 @@
 
                 <details>
                     <summary>Что будет, если не хватит AI-генераций?</summary>
-                    <p>На Free доступны 3 генерации всего: этот лимит не обновляется каждый месяц.
-                        После его исчерпания можно перейти на PRO. На PRO доступны 80 генераций в месяц;
-                        новый лимит появится после продления подписки. Уведомления о проектах продолжат приходить.</p>
+                    <p>Бесплатный пакет из {{ free_generations }} генераций даётся один раз на аккаунт.
+                        В PRO входит {{ pro_generations }} генераций на оплаченный период, а после успешного
+                        продления пакет обновится. Если генерации закончились, уведомления продолжат
+                        приходить, пока действует пробный период или подписка.</p>
                 </details>
             </div>
         </section>
@@ -407,8 +409,8 @@
             <div class="wrap">
                 <div class="final-cta">
                     <h2>Получай новые заказы с фриланс-бирж в Telegram</h2>
-                    <p>Начни бесплатно: выбери биржу и одну категорию. Получай новые проекты,
-                        а когда найдёшь подходящий — подготовь отклик с помощью ИИ.</p>
+                    <p>Попробуй {{ trial_days }} дней бесплатно и без карты. Выбери категории
+                        на Kwork и FL.ru и получай подходящие заказы прямо в Telegram.</p>
                     <a href="https://t.me/lansly_bot?start=source_site" class="btn btn-primary">Открыть @lansly_bot</a>
                 </div>
             </div>

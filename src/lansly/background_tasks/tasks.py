@@ -5,6 +5,7 @@ from uuid import UUID
 
 from dishka.integrations.taskiq import FromDishka, inject
 
+from lansly.background_tasks.notification_tasks import notify_expired_trials
 from lansly.infra.taskiq.broker import broker
 from lansly.notifications.services import (
     ProjectProposalNotificationService,
@@ -100,7 +101,7 @@ async def notify_subscription_activated(
     await service.notify_activated(user_id)
 
 
-@broker.task(schedule=[{"cron": "* */4 * * *"}])
+@broker.task(schedule=[{"cron": "* * * * *"}])
 @inject
 async def auto_renew_subscriptions(
     service: FromDishka[SubscriptionRenewalService],
@@ -134,6 +135,14 @@ async def notify_subscription_revoked(
     service: FromDishka[SubscriptionNotificationService],
 ):
     await service.notify_revoked(user_id)
+
+
+@broker.task(
+    schedule=[{"cron": "*/5 * * * *", "schedule_id": "trial-notifications"}],
+)
+async def schedule_trial_notifications() -> None:
+    # Dishka supplies the service on the worker.
+    await notify_expired_trials.kiq()  # ty: ignore[no-matching-overload]
 
 
 @broker.task(schedule=[{"cron": "1 0 * * *"}])

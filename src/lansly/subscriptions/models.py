@@ -77,6 +77,10 @@ class Subscription(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+    next_renewal_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
     renewal_attempts: Mapped[int] = mapped_column(
         default=0,
         server_default=text("0"),
@@ -96,6 +100,7 @@ class Subscription(Base):
         self.cancelled_at = now
         self.expires_at = now
         self.updated_at = now
+        self.next_renewal_at = None
 
 
 class PaymentStatus(StrEnum):

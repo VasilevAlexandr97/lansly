@@ -22,6 +22,7 @@ from lansly.apps.web.admin_panel.routers.media import (
 from lansly.apps.web.admin_panel.views.articles import ArticleView
 from lansly.apps.web.admin_panel.views.notifications import (
     ProjectNotificationView,
+    TrialNotificationView,
 )
 from lansly.apps.web.admin_panel.views.overview import OverviewView
 from lansly.apps.web.admin_panel.views.projects import (
@@ -29,6 +30,9 @@ from lansly.apps.web.admin_panel.views.projects import (
     ProjectCategoryView,
     ProjectProposalView,
     ProjectView,
+)
+from lansly.apps.web.admin_panel.views.subscriptions import (
+    SubscriptionPlanView,
 )
 from lansly.apps.web.admin_panel.views.users import UserRoleView, UserView
 from lansly.apps.web.routers.media import router as get_media_router
@@ -39,13 +43,14 @@ from lansly.main.di import (
     AuthProvider,
     create_container,
 )
-from lansly.notifications.models import ProjectNotification
+from lansly.notifications.models import ProjectNotification, TrialNotification
 from lansly.projects.models import (
     Customer,
     Project,
     ProjectCategory,
     ProjectProposal,
 )
+from lansly.subscriptions.models import SubscriptionPlan
 from lansly.users.models import User, UserRole
 
 logger = logging.getLogger(__name__)
@@ -76,6 +81,8 @@ def setup_views(admin: Admin) -> None:
     admin.add_view(ProjectProposalView(ProjectProposal))
     admin.add_view(ArticleView(Article))
     admin.add_view(ProjectNotificationView(ProjectNotification))
+    admin.add_view(TrialNotificationView(TrialNotification))
+    admin.add_view(SubscriptionPlanView(SubscriptionPlan))
 
 
 def setup_admin(engine: AsyncEngine, app: FastAPI, config: Config) -> None:

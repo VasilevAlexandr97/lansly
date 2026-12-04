@@ -22,3 +22,20 @@ class ProjectNotificationView(ModelView):
 
     def can_delete(self, request: Request) -> bool:  # noqa: ARG002
         return False
+
+
+class TrialNotificationView(ModelView):
+    fields = ("user_id", "kind", "sent_at", "created_at")
+    fields_default_sort = (("created_at", True),)
+
+    def can_create(self, request: Request) -> bool:  # noqa: ARG002
+        return False
+
+    def can_edit(self, request: Request) -> bool:  # noqa: ARG002
+        return False
+
+    def can_delete(self, request: Request) -> bool:  # noqa: ARG002
+        return False
+
+    def can_import(self, request: Request) -> bool:  # noqa: ARG002
+        return False

@@ -25,8 +25,10 @@ class TelegramAuthResultDTO:
     is_new: bool
     is_pro: bool
     is_admin: bool
+    trial_started_at: datetime | None = None
 
 
+# TODO: подумать, может вместо TelegramAuthResult отдавать CurrentUser сразу
 class TelegramAuth:
     def __init__(
         self,
@@ -52,6 +54,7 @@ class TelegramAuth:
                 is_new=False,
                 is_pro=current_user.is_pro,
                 is_admin=current_user.is_admin,
+                trial_started_at=current_user.trial_started_at,
             )
         except AuthenticationError:
             pass
@@ -69,6 +72,7 @@ class TelegramAuth:
             is_telegram_unavailable=False,
             created_at=now,
             updated_at=now,
+            trial_started_at=now,
         )
         new_user_role = UserRole(
             id=uuid7(),
@@ -90,6 +94,7 @@ class TelegramAuth:
                 is_new=False,
                 is_pro=current_user.is_pro,
                 is_admin=current_user.is_admin,
+                trial_started_at=current_user.trial_started_at,
             )
         except CreateUserError:
             await self.transaction_manager.rollback()
@@ -100,4 +105,5 @@ class TelegramAuth:
             is_new=True,
             is_pro=False,
             is_admin=False,
+            trial_started_at=new_user.trial_started_at,
         )

@@ -1,5 +1,6 @@
 import logging
 
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import Request
@@ -18,6 +19,8 @@ from lansly.users.models import Role
 logger = logging.getLogger(__name__)
 
 
+# TODO: можно user_id и trial_started_at получать одним запросом
+# и кэшировать вместе, небольшая оптимизация
 class TelegramIdProvider(IdProvider):
     def __init__(
         self,
@@ -34,6 +37,7 @@ class TelegramIdProvider(IdProvider):
 
         self.cached_user_id: UUID | None = None
         self.cached_role: Role | None = None
+        self.cached_trial_started_at: datetime | None = None
 
     async def get_current_user_telegram_id(self) -> int | None:
         return self.telegram_id
@@ -64,6 +68,15 @@ class TelegramIdProvider(IdProvider):
         self.cached_role = role
         return role
 
+    async def _get_trial_started_at(self, user_id: UUID) -> datetime | None:
+        if self.cached_trial_started_at is not None:
+            return self.cached_trial_started_at
+        trial_started_at = await self.user_gateway.get_trial_started_at(
+            user_id,
+        )
+        self.cached_trial_started_at = trial_started_at
+        return trial_started_at
+
     async def get_current_user_id(self) -> UUID:
         # TODO: Получать сразу user_id, а не всего юзера
         return await self._get_user_id()
@@ -75,10 +88,12 @@ class TelegramIdProvider(IdProvider):
         user_id = await self._get_user_id()
         is_pro = await self.sub_checker.is_pro_subscription(user_id)
         role = await self._get_user_role()
+        trial_started_at = await self._get_trial_started_at(user_id)
         return CurrentUser(
             id=user_id,
             is_pro=is_pro,
             is_admin=role == Role.ADMIN,
+            trial_started_at=trial_started_at,
         )
 
 

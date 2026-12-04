@@ -4,6 +4,8 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
+from aiogram.exceptions import TelegramRetryAfter
+
 from lansly.apps.telegram_bot.keyboards import (
     build_channel_project_kbd,
     build_no_active_subscription_kbd,
@@ -14,9 +16,11 @@ from lansly.apps.telegram_bot.messages import (
     flru_project_message,
     generating_proposal_failed_message,
     kwork_project_message,
+    trial_expired_notification_message,
 )
 from lansly.common.interfaces.transaction_manager import TransactionManager
 from lansly.infra.telegram.telegram_notifier import TelegramNotifier
+from lansly.notifications.consts import TrialNotificationKind
 from lansly.notifications.exceptions import (
     ProjectNotificationDeliveryError,
     RecipientUnavailableError,
@@ -24,15 +28,14 @@ from lansly.notifications.exceptions import (
 from lansly.notifications.interfaces import (
     ChannelNotificationGateway,
     ProjectNotificationGateway,
+    TrialNotificationGateway,
 )
 from lansly.notifications.models import (
     ChannelNotification,
     ProjectNotification,
+    TrialNotification,
 )
-from lansly.preferences.gateways import (
-    UserCategoryFollowGateway,
-    UserStopWordsGateway,
-)
+from lansly.preferences.gateways import UserStopWordsGateway
 from lansly.preferences.interfaces import UserPriceFilterGateway
 from lansly.projects.consts import Marketplace
 from lansly.projects.dto import ProjectLinks
@@ -51,10 +54,9 @@ class ProjectNotificationService:
     def __init__(  # noqa: PLR0917
         self,
         project_gateway: ProjectGateway,
-        follow_gateway: UserCategoryFollowGateway,
         stop_words_gateway: UserStopWordsGateway,
         price_filter_gateway: UserPriceFilterGateway,
-        project_notification_gateway: ProjectNotificationGateway,
+        notification_gateway: ProjectNotificationGateway,
         channel_notification_gateway: ChannelNotificationGateway,
         telegram_notifier: TelegramNotifier,
         transaction_manager: TransactionManager,
@@ -62,10 +64,9 @@ class ProjectNotificationService:
         channel_id: int | None = None,
     ):
         self.project_gateway = project_gateway
-        self.follow_gateway = follow_gateway
         self.stop_words_gateway = stop_words_gateway
         self.price_filter_gateway = price_filter_gateway
-        self.project_notification_gateway = project_notification_gateway
+        self.notification_gateway = notification_gateway
         self.channel_notification_gateway = channel_notification_gateway
         self.telegram_notifier = telegram_notifier
         self.transaction_manager = transaction_manager
@@ -106,8 +107,10 @@ class ProjectNotificationService:
             if project.category_id is None:
                 continue
             project_notifications: list[ProjectNotification] = []
-            users = await self.follow_gateway.get_users_followed_to_category(
-                project.category_id,
+            users = (
+                await self.notification_gateway.get_recipients_for_category(
+                    project.category_id,
+                )
             )
             user_ids = [user.id for user in users]
             stop_words_map = (
@@ -140,11 +143,9 @@ class ProjectNotificationService:
                     if min_price > project.price or project.price > max_price:
                         continue
 
-                previous_notification = (
-                    await self.project_notification_gateway.get(
-                        project_id=project.id,
-                        user_id=user.id,
-                    )
+                previous_notification = await self.notification_gateway.get(
+                    project_id=project.id,
+                    user_id=user.id,
                 )
                 if (
                     previous_notification is not None
@@ -187,7 +188,7 @@ class ProjectNotificationService:
                 await asyncio.sleep(0.3)
 
             if project_notifications:
-                await self.project_notification_gateway.bulk_upsert(
+                await self.notification_gateway.bulk_upsert(
                     project_notifications,
                 )
                 await self.transaction_manager.commit()
@@ -281,6 +282,7 @@ class ProjectProposalNotificationService:
         )
 
 
+# TODO: вынести сообщения в messages
 class SubscriptionNotificationService:
     def __init__(
         self,
@@ -324,3 +326,56 @@ class SubscriptionNotificationService:
             text="❌ PRO доступ отключён за неуплату",
             keyboard=build_no_active_subscription_kbd(),
         )
+
+
+class TrialNotificationService:
+    def __init__(
+        self,
+        trial_gateway: TrialNotificationGateway,
+        telegram_notifier: TelegramNotifier,
+        transaction_manager: TransactionManager,
+    ):
+        self.trial_gateway = trial_gateway
+        self.telegram_notifier = telegram_notifier
+        self.transaction_manager = transaction_manager
+
+    async def notify_due(self) -> None:
+        now = datetime.now(UTC)
+        users = await self.trial_gateway.find_due(now)
+        text = trial_expired_notification_message()
+        keyboard = build_no_active_subscription_kbd()
+
+        for user in users:
+            chat_id = user.telegram_id
+            if chat_id is None:
+                continue
+
+            try:
+                await self.telegram_notifier.send_message(
+                    chat_id=chat_id,
+                    text=text,
+                    keyboard=keyboard,
+                )
+            except RecipientUnavailableError:
+                user.mark_telegram_unavailable()
+                await self.transaction_manager.commit()
+                continue
+            except TelegramRetryAfter as exc:
+                await asyncio.sleep(exc.retry_after)
+                return
+            except Exception:
+                logger.exception(
+                    "Failed to send trial expiry notification to user %s",
+                    user.id,
+                )
+                continue
+
+            sent_at = datetime.now(UTC)
+            notification = TrialNotification(
+                user_id=user.id,
+                kind=TrialNotificationKind.EXPIRED,
+                sent_at=sent_at,
+                created_at=sent_at,
+            )
+            await self.trial_gateway.add(notification)
+            await self.transaction_manager.commit()

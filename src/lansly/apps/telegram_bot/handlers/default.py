@@ -63,7 +63,13 @@ async def start_handler(
         keyboard = build_onboarding_marketplaces_kbd()
     else:
         follow_counts = await service.get_followed_category_counts_by_source()
-        text = menu_message(follow_counts)
+        user = CurrentUser(
+            id=result.user_id,
+            is_pro=result.is_pro,
+            is_admin=result.is_admin,
+            trial_started_at=result.trial_started_at,
+        )
+        text = menu_message(follow_counts, user)
         keyboard = build_main_menu_kbd(
             is_pro=result.is_pro,
             is_admin=result.is_admin,
@@ -83,7 +89,7 @@ async def main_menu_command_handler(
     state: FSMContext,
 ):
     follow_counts = await service.get_followed_category_counts_by_source()
-    text = menu_message(follow_counts)
+    text = menu_message(follow_counts, current_user)
     keyboard = build_main_menu_kbd(
         is_pro=current_user.is_pro,
         is_admin=current_user.is_admin,
@@ -102,7 +108,7 @@ async def main_menu_cb_handler(
     callback_data: MainMenuCB,
 ):
     follow_counts = await service.get_followed_category_counts_by_source()
-    text = menu_message(follow_counts)
+    text = menu_message(follow_counts, current_user)
     keyboard = build_main_menu_kbd(
         is_pro=current_user.is_pro,
         is_admin=current_user.is_admin,
