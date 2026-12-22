@@ -98,17 +98,20 @@ from lansly.notifications.services import (
 )
 from lansly.preferences.gateways import (
     SAFreelancerProfileGateway,
+    SAUserHiddenCustomerGateway,
     SAUserPriceFilterGateway,
     UserCategoryFollowGateway,
     UserStopWordsGateway,
 )
 from lansly.preferences.interfaces import (
     FreelancerProfileGateway,
+    UserHiddenCustomerGateway,
     UserPriceFilterGateway,
 )
 from lansly.preferences.services import (
     UserCategoryFollowService,
     UserFreelancerProfileService,
+    UserHiddenCustomerService,
     UserPriceFilterService,
     UserStopWordsService,
 )
@@ -549,6 +552,11 @@ class PreferenceProvider(Provider):
         scope=Scope.REQUEST,
         provides=FreelancerProfileGateway,
     )
+    user_hidden_customer_gateway = provide(
+        SAUserHiddenCustomerGateway,
+        scope=Scope.REQUEST,
+        provides=UserHiddenCustomerGateway,
+    )
     user_freelancer_profile_service = provide(
         UserFreelancerProfileService,
         scope=Scope.REQUEST,
@@ -568,6 +576,10 @@ class PreferenceProvider(Provider):
     )
     user_price_filter_service = provide(
         UserPriceFilterService,
+        scope=Scope.REQUEST,
+    )
+    user_hidden_customer_service = provide(
+        UserHiddenCustomerService,
         scope=Scope.REQUEST,
     )
 

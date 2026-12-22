@@ -8,17 +8,26 @@ from aiogram.fsm.context import FSMContext
 from dishka.integrations.aiogram import FromDishka, inject
 
 from lansly.apps.telegram_bot.keyboards import (
+    HiddenCustomerAction,
+    HiddenCustomerCB,
+    HiddenCustomersMenuCB,
     PresetPriceFilterCB,
+    UnhideCustomerMenuCB,
     build_edit_profile_kbd,
+    build_hidden_customers_menu_kbd,
     build_price_filter_menu_kbd,
     build_profile_menu_kbd,
     build_start_add_stop_words_kbd,
     build_start_delete_stop_words_kbd,
     build_start_set_price_filter_kbd,
     build_stop_words_menu_kbd,
+    update_hidden_customer_kbd,
 )
 from lansly.apps.telegram_bot.messages import (
+    customer_hidden_message,
+    customer_unhidden_message,
     empty_stop_words_delete_message,
+    hidden_customers_menu_message,
     price_filter_format_error_message,
     price_filter_menu_message,
     profile_info_message,
@@ -42,6 +51,7 @@ from lansly.preferences.exceptions import (
 )
 from lansly.preferences.services import (
     UserFreelancerProfileService,
+    UserHiddenCustomerService,
     UserPriceFilterService,
     UserStopWordsService,
 )
@@ -317,3 +327,102 @@ async def clear_price_filter(
     text = price_filter_menu_message()
     keyboard = build_price_filter_menu_kbd(with_clear=False)
     await call.message.edit_text(text, reply_markup=keyboard)
+
+
+@router.callback_query(
+    HiddenCustomerCB.filter(F.action == HiddenCustomerAction.HIDE),
+)
+@inject
+async def hide_customer(
+    call: types.CallbackQuery,
+    service: FromDishka[UserHiddenCustomerService],
+    callback_data: HiddenCustomerCB,
+):
+    if (
+        not isinstance(call.message, types.Message)
+        or call.message.reply_markup is None
+    ):
+        await call.answer()
+        return
+
+    customer_id = callback_data.customer_id
+    await service.hide_customer(customer_id)
+    text = customer_hidden_message()
+    keyboard = update_hidden_customer_kbd(
+        keyboard=call.message.reply_markup,
+        customer_id=callback_data.customer_id,
+        is_hidden=True,
+    )
+    await call.message.edit_reply_markup(reply_markup=keyboard)
+    await call.answer(text)
+
+
+@router.callback_query(
+    HiddenCustomerCB.filter(F.action == HiddenCustomerAction.UNHIDE),
+)
+@inject
+async def unhide_customer(
+    call: types.CallbackQuery,
+    service: FromDishka[UserHiddenCustomerService],
+    callback_data: HiddenCustomerCB,
+):
+    if (
+        not isinstance(call.message, types.Message)
+        or call.message.reply_markup is None
+    ):
+        await call.answer()
+        return
+
+    customer_id = callback_data.customer_id
+    await service.unhide_customer(customer_id)
+    text = customer_unhidden_message()
+    keyboard = update_hidden_customer_kbd(
+        keyboard=call.message.reply_markup,
+        customer_id=callback_data.customer_id,
+        is_hidden=False,
+    )
+    await call.message.edit_reply_markup(reply_markup=keyboard)
+    await call.answer(text)
+
+
+async def _show_hidden_customers(
+    message: types.Message,
+    service: UserHiddenCustomerService,
+    page: int,
+) -> None:
+    result = await service.get_hidden_customers(page=page)
+    text = hidden_customers_menu_message(result.total)
+    keyboard = build_hidden_customers_menu_kbd(result)
+    try:
+        await message.edit_text(text, reply_markup=keyboard)
+    except TelegramBadRequest as exc:
+        if "message is not modified" not in exc.message.lower():
+            raise
+
+
+@router.callback_query(HiddenCustomersMenuCB.filter())
+@inject
+async def hidden_customers_menu(
+    call: types.CallbackQuery,
+    service: FromDishka[UserHiddenCustomerService],
+    callback_data: HiddenCustomersMenuCB,
+) -> None:
+    if isinstance(call.message, types.Message):
+        await _show_hidden_customers(call.message, service, callback_data.page)
+    await call.answer()
+
+
+@router.callback_query(UnhideCustomerMenuCB.filter())
+@inject
+async def unhide_customer_from_menu(
+    call: types.CallbackQuery,
+    service: FromDishka[UserHiddenCustomerService],
+    callback_data: UnhideCustomerMenuCB,
+) -> None:
+    if not isinstance(call.message, types.Message):
+        await call.answer()
+        return
+
+    await service.unhide_customer(callback_data.customer_id)
+    await _show_hidden_customers(call.message, service, callback_data.page)
+    await call.answer(customer_unhidden_message())

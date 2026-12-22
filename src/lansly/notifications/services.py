@@ -109,7 +109,8 @@ class ProjectNotificationService:
             project_notifications: list[ProjectNotification] = []
             users = (
                 await self.notification_gateway.get_recipients_for_category(
-                    project.category_id,
+                    category_id=project.category_id,
+                    customer_id=project.customer_id,
                 )
             )
             user_ids = [user.id for user in users]

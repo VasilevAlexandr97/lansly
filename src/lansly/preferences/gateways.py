@@ -12,15 +12,17 @@ from lansly.preferences.exceptions import (
 )
 from lansly.preferences.interfaces import (
     FreelancerProfileGateway,
+    UserHiddenCustomerGateway,
     UserPriceFilterGateway,
 )
 from lansly.preferences.models import (
     UserCategoryFollow,
     UserFreelancerProfile,
+    UserHiddenCustomer,
     UserPriceFilter,
     UserStopWord,
 )
-from lansly.projects.models import ProjectCategory
+from lansly.projects.models import Customer, ProjectCategory
 
 
 class UserCategoryFollowGateway:
@@ -302,3 +304,60 @@ class SAUserPriceFilterGateway(UserPriceFilterGateway):
         for user_id, min_price, max_price in rows:
             price_filters_map[user_id] = (min_price, max_price)
         return price_filters_map
+
+
+class SAUserHiddenCustomerGateway(UserHiddenCustomerGateway):
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def count_by_user_id(self, user_id: UUID) -> int:
+        stmt = select(functions.count(UserHiddenCustomer.customer_id)).where(
+            UserHiddenCustomer.user_id == user_id,
+        )
+        return await self.session.scalar(stmt) or 0
+
+    async def add(self, hidden_customer: UserHiddenCustomer) -> None:
+        stmt = (
+            pg_insert(UserHiddenCustomer)
+            .values(
+                user_id=hidden_customer.user_id,
+                customer_id=hidden_customer.customer_id,
+                created_at=hidden_customer.created_at,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[
+                    UserHiddenCustomer.user_id,
+                    UserHiddenCustomer.customer_id,
+                ],
+            )
+        )
+        await self.session.execute(stmt)
+
+    async def delete(self, user_id: UUID, customer_id: UUID) -> None:
+        stmt = delete(UserHiddenCustomer).where(
+            UserHiddenCustomer.user_id == user_id,
+            UserHiddenCustomer.customer_id == customer_id,
+        )
+        await self.session.execute(stmt)
+
+    async def get_by_user_id(
+        self,
+        user_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[Customer]:
+        stmt = (
+            select(Customer)
+            .join(
+                UserHiddenCustomer,
+                UserHiddenCustomer.customer_id == Customer.id,
+            )
+            .where(
+                UserHiddenCustomer.user_id == user_id,
+            )
+            .order_by(UserHiddenCustomer.created_at.desc(), Customer.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        result = await self.session.scalars(stmt)
+        return list(result.all())

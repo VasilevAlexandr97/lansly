@@ -1,4 +1,6 @@
 # ruff: noqa: SLF001
+from unittest.mock import AsyncMock
+
 import pytest
 import pytest_asyncio
 
@@ -8,7 +10,10 @@ from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import setup_dishka
 from fakes.factories import category
 from fakes.infra import FakeTransactionManager
-from fakes.preferences import MonitoringFollowService
+from fakes.preferences import (
+    FakeHiddenCustomerGateway,
+    MonitoringFollowService,
+)
 from fakes.projects import (
     FakeProjectCategoryGateway,
     FakeProjectProposalRequestService,
@@ -21,11 +26,16 @@ from lansly.apps.telegram_bot.handlers import (
     default,
     errors,
     onboarding,
+    preferences,
     projects,
 )
+from lansly.auth.interfaces import IdProvider
 from lansly.auth.telegram_auth import TelegramAuth
 from lansly.common.dto import CurrentUser
-from lansly.preferences.services import UserCategoryFollowService
+from lansly.preferences.services import (
+    UserCategoryFollowService,
+    UserHiddenCustomerService,
+)
 from lansly.projects.consts import Marketplace
 from lansly.projects.services import (
     ProjectCategoryService,
@@ -34,10 +44,15 @@ from lansly.projects.services import (
 
 
 class HandlerTestProvider(Provider):
-    def __init__(self, auth, follow, categories, proposals):
+    def __init__(self, auth, follow, categories, proposals, hidden_customers):
         super().__init__()
         self.auth, self.follow, self.categories = auth, follow, categories
         self.proposals = proposals
+        self.hidden_customers = hidden_customers
+
+    @provide(scope=Scope.REQUEST)
+    async def get_hidden_customers(self) -> UserHiddenCustomerService:
+        return self.hidden_customers
 
     @provide(scope=Scope.REQUEST, provides=TelegramAuth)
     async def get_auth(self) -> FakeTelegramAuth:
@@ -101,12 +116,24 @@ def category_service(fake_follow_service):
     )
 
 
+@pytest.fixture
+def hidden_customers(fake_auth):
+    identity = AsyncMock(spec=IdProvider)
+    identity.get_current_user_id.return_value = fake_auth.result.user_id
+    return UserHiddenCustomerService(
+        FakeHiddenCustomerGateway(),
+        identity,
+        FakeTransactionManager(),
+    )
+
+
 @pytest_asyncio.fixture
 async def container(
     fake_auth,
     fake_follow_service,
     category_service,
     fake_proposal_service,
+    hidden_customers,
 ):
     container = make_async_container(
         HandlerTestProvider(
@@ -114,6 +141,7 @@ async def container(
             fake_follow_service,
             category_service,
             fake_proposal_service,
+            hidden_customers,
         ),
     )
     yield container
@@ -138,7 +166,14 @@ def isolated_router(source):
 @pytest_asyncio.fixture
 async def dp(container, memory_storage):
     dispatcher = Dispatcher(storage=memory_storage)
-    for module in (default, onboarding, category_settings, projects, errors):
+    for module in (
+        default,
+        onboarding,
+        category_settings,
+        projects,
+        preferences,
+        errors,
+    ):
         dispatcher.include_router(isolated_router(module.router))
     setup_dishka(container, dispatcher)
     yield dispatcher

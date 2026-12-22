@@ -1,11 +1,13 @@
 import logging
 
 from datetime import UTC, datetime
+from math import ceil
 from uuid import UUID
 
 from lansly.auth.interfaces import IdProvider
 from lansly.common.interfaces.transaction_manager import TransactionManager
 from lansly.preferences.consts import (
+    HIDDEN_CUSTOMERS_PAGE_SIZE,
     MAX_LENGTH_STOP_WORD,
     MAX_PRICE_FILTER_VALUE,
     MAX_STOP_WORDS,
@@ -16,6 +18,7 @@ from lansly.preferences.dto import (
     CountStopWordsDTO,
     DirectionWithFollowCountsDTO,
     FollowCategoryDTO,
+    HiddenCustomersPageDTO,
     SourceCategoryFollowCountDTO,
     StopWordsDTO,
     SubcategoriesWithFollowStatusDTO,
@@ -27,11 +30,13 @@ from lansly.preferences.gateways import (
 )
 from lansly.preferences.interfaces import (
     FreelancerProfileGateway,
+    UserHiddenCustomerGateway,
     UserPriceFilterGateway,
 )
 from lansly.preferences.models import (
     UserCategoryFollow,
     UserFreelancerProfile,
+    UserHiddenCustomer,
     UserPriceFilter,
     UserStopWord,
 )
@@ -384,3 +389,52 @@ class UserPriceFilterService:
         user_id = await self.id_provider.get_current_user_id()
         await self.gateway.delete_by_user_id(user_id=user_id)
         await self.transaction_manager.commit()
+
+
+class UserHiddenCustomerService:
+    def __init__(
+        self,
+        gateway: UserHiddenCustomerGateway,
+        id_provider: IdProvider,
+        transaction_manager: TransactionManager,
+    ):
+        self.gateway = gateway
+        self.id_provider = id_provider
+        self.transaction_manager = transaction_manager
+
+    async def hide_customer(self, customer_id: UUID) -> None:
+        user_id = await self.id_provider.get_current_user_id()
+        hidden_customer = UserHiddenCustomer(
+            user_id=user_id,
+            customer_id=customer_id,
+            created_at=datetime.now(UTC),
+        )
+        await self.gateway.add(hidden_customer)
+        await self.transaction_manager.commit()
+
+    async def unhide_customer(self, customer_id: UUID) -> None:
+        user_id = await self.id_provider.get_current_user_id()
+        await self.gateway.delete(user_id=user_id, customer_id=customer_id)
+        await self.transaction_manager.commit()
+
+    async def get_hidden_customers(
+        self,
+        page: int = 1,
+    ) -> HiddenCustomersPageDTO:
+        user_id = await self.id_provider.get_current_user_id()
+        total = await self.gateway.count_by_user_id(user_id)
+        total_pages = max(1, ceil(total / HIDDEN_CUSTOMERS_PAGE_SIZE))
+        page = min(max(1, page), total_pages)
+        customers = []
+        if total:
+            customers = await self.gateway.get_by_user_id(
+                user_id=user_id,
+                limit=HIDDEN_CUSTOMERS_PAGE_SIZE,
+                offset=(page - 1) * HIDDEN_CUSTOMERS_PAGE_SIZE,
+            )
+        return HiddenCustomersPageDTO(
+            customers=customers,
+            total=total,
+            page=page,
+            total_pages=total_pages,
+        )

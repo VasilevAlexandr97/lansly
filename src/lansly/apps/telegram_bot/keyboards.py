@@ -13,6 +13,7 @@ from lansly.preferences.consts import PRICE_FILTER_PRESETS
 from lansly.preferences.dto import (
     CategoryWithFollowedStatusDTO,
     DirectionWithFollowCountsDTO,
+    HiddenCustomersPageDTO,
 )
 from lansly.projects.consts import MARKETPLACE_LABELS, Marketplace
 from lansly.projects.dto import ProjectLinks
@@ -61,6 +62,25 @@ class GenerateProposalCB(CallbackData, prefix="gen_proposal"):
 class PresetPriceFilterCB(CallbackData, prefix="set_pf"):
     min_price: int
     max_price: int
+
+
+class HiddenCustomerAction(StrEnum):
+    HIDE = "hide"
+    UNHIDE = "unhide"
+
+
+class HiddenCustomerCB(CallbackData, prefix="hc"):
+    action: HiddenCustomerAction
+    customer_id: UUID
+
+
+class HiddenCustomersMenuCB(CallbackData, prefix="hc_menu"):
+    page: int = 1
+
+
+class UnhideCustomerMenuCB(CallbackData, prefix="hc_return"):
+    customer_id: UUID
+    page: int
 
 
 def build_onboarding_marketplaces_kbd() -> InlineKeyboardMarkup:
@@ -141,6 +161,12 @@ def build_main_menu_kbd(is_pro: bool = False, is_admin: bool = False):
         InlineKeyboardButton(
             text="💰 Фильтр цен",
             callback_data="price_filter_menu",
+        ),
+    )
+    builder.row(
+        InlineKeyboardButton(
+            text="🚫 Скрытые заказчики",
+            callback_data=HiddenCustomersMenuCB().pack(),
         ),
     )
     builder.row(
@@ -321,6 +347,46 @@ def build_edit_profile_kbd():
     return builder.as_markup()
 
 
+def build_hidden_customers_menu_kbd(
+    result: HiddenCustomersPageDTO,
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for customer in result.customers:
+        builder.row(
+            InlineKeyboardButton(
+                text=f"✅ Вернуть {customer.username}",
+                callback_data=UnhideCustomerMenuCB(
+                    customer_id=customer.id,
+                    page=result.page,
+                ).pack(),
+            ),
+        )
+
+    if result.total_pages > 1:
+        navigation = []
+        for page, text in (
+            (result.page - 1, "⬅️"),
+            (result.page, f"{result.page}/{result.total_pages}"),
+            (result.page + 1, "➡️"),
+        ):
+            if 1 <= page <= result.total_pages:
+                navigation.append(
+                    InlineKeyboardButton(
+                        text=text,
+                        callback_data=HiddenCustomersMenuCB(page=page).pack(),
+                    ),
+                )
+        builder.row(*navigation)
+
+    builder.row(
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data=MainMenuCB(delete_message=True).pack(),
+        ),
+    )
+    return builder.as_markup()
+
+
 def build_stop_words_menu_kbd():
     builder = InlineKeyboardBuilder()
     builder.row(
@@ -430,6 +496,16 @@ def build_project_kbd(project: Project, links: ProjectLinks):
             InlineKeyboardButton(text="👤 Заказчик", url=links.customer_url),
         )
     builder.row(InlineKeyboardButton(text="🔗 Проект", url=links.project_url))
+    if project.customer_id is not None:
+        builder.row(
+            InlineKeyboardButton(
+                text="🚫 Скрыть заказчика",
+                callback_data=HiddenCustomerCB(
+                    action=HiddenCustomerAction.HIDE,
+                    customer_id=project.customer_id,
+                ).pack(),
+            ),
+        )
     builder.row(
         InlineKeyboardButton(
             text="🏚 Меню",
@@ -437,6 +513,41 @@ def build_project_kbd(project: Project, links: ProjectLinks):
         ),
     )
     return builder.as_markup()
+
+
+def update_hidden_customer_kbd(
+    keyboard: InlineKeyboardMarkup,
+    customer_id: UUID,
+    *,
+    is_hidden: bool,
+) -> InlineKeyboardMarkup:
+    hide = HiddenCustomerCB(
+        action=HiddenCustomerAction.HIDE,
+        customer_id=customer_id,
+    ).pack()
+    unhide = HiddenCustomerCB(
+        action=HiddenCustomerAction.UNHIDE,
+        customer_id=customer_id,
+    ).pack()
+
+    old_data, new_data = (hide, unhide) if is_hidden else (unhide, hide)
+
+    new_button = InlineKeyboardButton(
+        text="✅ Вернуть заказчика" if is_hidden else "🚫 Скрыть заказчика",
+        callback_data=new_data,
+    )
+
+    rows = []
+    for row in keyboard.inline_keyboard:
+        new_row = []
+        for button in row:
+            if button.callback_data == old_data:
+                new_row.append(new_button)
+            else:
+                new_row.append(button)
+        rows.append(new_row)
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_channel_project_kbd(links: ProjectLinks):
