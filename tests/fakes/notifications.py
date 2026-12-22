@@ -23,6 +23,7 @@ class FakeProjectNotificationGateway:
         self.rows: list[ProjectNotification] = []
         self.users_by_category: dict[UUID, list[User]] = {}
         self.requested_categories: list[UUID] = []
+        self.requested_customer_ids: list[UUID | None] = []
 
     async def bulk_upsert(self, rows: list[ProjectNotification]) -> None:
         for row in rows:
@@ -51,8 +52,10 @@ class FakeProjectNotificationGateway:
     async def get_recipients_for_category(
         self,
         category_id: UUID,
+        customer_id: UUID | None = None,
     ) -> list[User]:
         self.requested_categories.append(category_id)
+        self.requested_customer_ids.append(customer_id)
         return self.users_by_category.get(category_id, [])
 
 

@@ -2,7 +2,15 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from lansly.projects.consts import Marketplace
-from lansly.projects.models import ProjectCategory
+from lansly.projects.models import Customer, ProjectCategory
+
+
+@dataclass(frozen=True)
+class HiddenCustomersPageDTO:
+    customers: list[Customer]
+    total: int
+    page: int
+    total_pages: int
 
 
 @dataclass(frozen=True)

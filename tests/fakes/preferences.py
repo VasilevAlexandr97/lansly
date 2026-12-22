@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from fakes.factories import customer
 from lansly.preferences.dto import (
     CategoryWithFollowedStatusDTO,
     DirectionWithFollowCountsDTO,
@@ -7,7 +8,30 @@ from lansly.preferences.dto import (
     SourceCategoryFollowCountDTO,
     SubcategoriesWithFollowStatusDTO,
 )
+from lansly.preferences.models import UserHiddenCustomer
 from lansly.projects.consts import Marketplace
+from lansly.projects.models import Customer
+
+
+class FakeHiddenCustomerGateway:
+    def __init__(self):
+        self.customers: dict[UUID, list[Customer]] = {}
+
+    async def add(self, hidden_customer: UserHiddenCustomer) -> None:
+        rows = self.customers.setdefault(hidden_customer.user_id, [])
+        if all(c.id != hidden_customer.customer_id for c in rows):
+            rows.insert(0, customer(id=hidden_customer.customer_id))
+
+    async def count_by_user_id(self, user_id: UUID) -> int:
+        return len(self.customers.get(user_id, []))
+
+    async def get_by_user_id(self, user_id: UUID, limit: int, offset: int):
+        return self.customers.get(user_id, [])[offset : offset + limit]
+
+    async def delete(self, user_id: UUID, customer_id: UUID) -> None:
+        self.customers[user_id] = [
+            c for c in self.customers.get(user_id, []) if c.id != customer_id
+        ]
 
 
 # TODO: подумать добавить или нет интерфейс для основного сервиса

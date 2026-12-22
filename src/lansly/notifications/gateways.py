@@ -17,7 +17,7 @@ from lansly.notifications.models import (
     ProjectNotification,
     TrialNotification,
 )
-from lansly.preferences.models import UserCategoryFollow
+from lansly.preferences.models import UserCategoryFollow, UserHiddenCustomer
 from lansly.subscriptions.consts import TRIAL_DAYS
 from lansly.subscriptions.models import Subscription
 from lansly.users.models import Role, User, UserRole
@@ -70,6 +70,7 @@ class SAProjectNotificationGateway(ProjectNotificationGateway):
     async def get_recipients_for_category(
         self,
         category_id: UUID,
+        customer_id: UUID | None = None,
     ) -> list[User]:
         now = datetime.now(UTC)
         trial_cutoff = now - timedelta(days=TRIAL_DAYS)
@@ -101,6 +102,16 @@ class SAProjectNotificationGateway(ProjectNotificationGateway):
                 or_(active_trial, is_admin, active_subscription),
             )
         )
+        if customer_id is not None:
+            is_customer_hidden = (
+                select(UserHiddenCustomer.customer_id)
+                .where(
+                    UserHiddenCustomer.user_id == User.id,
+                    UserHiddenCustomer.customer_id == customer_id,
+                )
+                .exists()
+            )
+            stmt = stmt.where(~is_customer_hidden)
         result = await self.session.scalars(stmt)
         return list(result.all())
 

@@ -74,6 +74,7 @@ class ProjectNotificationGateway:
     async def get_recipients_for_category(
         self,
         category_id: UUID,
+        customer_id: UUID | None = None,
     ) -> list[User]:
         raise NotImplementedError
 

@@ -2,6 +2,7 @@
 import logging
 
 from datetime import UTC, datetime
+from uuid import UUID, uuid7
 
 import pytest
 
@@ -98,18 +99,20 @@ async def test_user_project_keyboard(
     assert links[0] in sent["text"]
 
 
+@pytest.mark.parametrize("customer_id", [None, uuid7()])
 async def test_user_followed_category(
     *,
+    customer_id: UUID | None,
     service: ProjectNotificationService,
     project: Project,
     user: User,
     notification_gateway: FakeProjectNotificationGateway,
     notifier: FakeTelegramNotifier,
 ) -> None:
-    # Проверяет поиск получателей по категории проекта и отправку уведомления
-    # найденному пользователю.
+    project.customer_id = customer_id
     await service.notify_new_projects([project.id])
     assert notification_gateway.requested_categories == [project.category_id]
+    assert notification_gateway.requested_customer_ids == [customer_id]
     assert [s["chat_id"] for s in notifier.sent] == [user.telegram_id]
 
 
@@ -316,10 +319,13 @@ async def test_new_version_during_delivery_is_not_skipped(
     )
     get_users = notification_gateway.get_recipients_for_category
 
-    async def update_project_before_sending(category_id):
+    async def update_project_before_sending(
+        category_id: UUID,
+        customer_id: UUID | None = None,
+    ):
         updated_project.updated_at = datetime.now(UTC)
         project_gateway.bulk_inserted[:] = [updated_project]
-        return await get_users(category_id)
+        return await get_users(category_id, customer_id=customer_id)
 
     monkeypatch.setattr(
         notification_gateway,
@@ -365,10 +371,13 @@ async def test_completed_project_is_committed_before_next_project_fails(
     project_ids = [project.id, other.id]
     get_users = notification_gateway.get_recipients_for_category
 
-    async def fail_second_project(category_id):
+    async def fail_second_project(
+        category_id: UUID,
+        customer_id: UUID | None = None,
+    ):
         if notification_gateway.requested_categories:
             raise RuntimeError("Subscription lookup failed")
-        return await get_users(category_id)
+        return await get_users(category_id, customer_id=customer_id)
 
     monkeypatch.setattr(
         notification_gateway,

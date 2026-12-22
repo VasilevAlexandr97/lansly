@@ -2,7 +2,12 @@ from abc import abstractmethod
 from typing import Protocol
 from uuid import UUID
 
-from lansly.preferences.models import UserFreelancerProfile, UserPriceFilter
+from lansly.preferences.models import (
+    UserFreelancerProfile,
+    UserHiddenCustomer,
+    UserPriceFilter,
+)
+from lansly.projects.models import Customer
 
 
 class FreelancerProfileGateway(Protocol):
@@ -33,4 +38,27 @@ class UserPriceFilterGateway(Protocol):
         self,
         user_ids: list[UUID],
     ) -> dict[UUID, tuple[int, int]]:
+        raise NotImplementedError
+
+
+class UserHiddenCustomerGateway(Protocol):
+    @abstractmethod
+    async def count_by_user_id(self, user_id: UUID) -> int:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def add(self, hidden_customer: UserHiddenCustomer) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def delete(self, user_id: UUID, customer_id: UUID) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_by_user_id(
+        self,
+        user_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[Customer]:
         raise NotImplementedError

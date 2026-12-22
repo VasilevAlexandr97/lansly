@@ -97,3 +97,20 @@ class UserPriceFilter(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+
+class UserHiddenCustomer(Base):
+    __tablename__ = "user_hidden_customers"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    customer_id: Mapped[UUID] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )

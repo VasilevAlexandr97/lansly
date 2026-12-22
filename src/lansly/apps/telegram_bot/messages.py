@@ -373,6 +373,29 @@ def price_filter_format_error_message() -> str:
     )
 
 
+def hidden_customers_menu_message(total: int) -> str:
+    title = "🚫 <b>Скрытые заказчики</b>\n\n"
+    if not total:
+        return (
+            f"{title}У вас пока нет скрытых заказчиков.\n\n"
+            "Чтобы скрыть заказчика, нажмите «🚫 Скрыть заказчика» "
+            "в уведомлении о проекте."
+        )
+    return (
+        f"{title}Всего скрыто: {total}\n\n"
+        "Вы не получаете уведомления о проектах этих заказчиков. "
+        "Чтобы возобновить уведомления, нажмите «Вернуть» рядом с именем."
+    )
+
+
+def customer_hidden_message() -> str:
+    return "🚫 Вы больше не будете получать проекты этого заказчика."
+
+
+def customer_unhidden_message() -> str:
+    return "✅ Вы снова будете получать проекты этого заказчика."
+
+
 def generating_proposal_message() -> str:
     return "🔄 Генерирую"
 
